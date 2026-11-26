@@ -4,3 +4,4 @@ dist/
 .tmp/
 .superpowers/
 *.tsbuildinfo
+*.vsix
