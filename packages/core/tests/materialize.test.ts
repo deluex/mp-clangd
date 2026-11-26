@@ -98,10 +98,10 @@ describe('materialize', () => {
 });
 
 describe('writeCompileCommands', () => {
-  it('writes .mpclangd/compile_commands.json', () => {
+  it('writes .mp-clangd/compile_commands.json', () => {
     dir = mkdtempSync(join(tmpdir(), 'mp-clangd-mat-'));
     const file = writeCompileCommands(dir, [other]);
-    expect(file).toBe(join(dir, '.mpclangd', 'compile_commands.json'));
+    expect(file).toBe(join(dir, '.mp-clangd', 'compile_commands.json'));
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual([other]);
   });
 });

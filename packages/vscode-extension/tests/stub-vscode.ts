@@ -141,12 +141,81 @@ export interface StubMessage {
 
 export type QuickPickHandler = (items: readonly unknown[]) => unknown;
 
+export class RelativePattern {
+  constructor(
+    readonly base: unknown,
+    readonly pattern: string,
+  ) {}
+}
+
+export interface StubWatcher {
+  readonly pattern: unknown;
+  readonly disposed: boolean;
+  fireChange(): void;
+  fireCreate(): void;
+  fireDelete(): void;
+  dispose(): void;
+}
+
+class FileSystemWatcherStub implements StubWatcher {
+  readonly pattern: unknown;
+  disposed = false;
+  private readonly changeListeners: Array<() => void> = [];
+  private readonly createListeners: Array<() => void> = [];
+  private readonly deleteListeners: Array<() => void> = [];
+
+  constructor(pattern: unknown) {
+    this.pattern = pattern;
+  }
+
+  onDidChange(listener: () => void): Disposable {
+    this.changeListeners.push(listener);
+    return new Disposable(() => {
+      const index = this.changeListeners.indexOf(listener);
+      if (index >= 0) this.changeListeners.splice(index, 1);
+    });
+  }
+
+  onDidCreate(listener: () => void): Disposable {
+    this.createListeners.push(listener);
+    return new Disposable(() => {
+      const index = this.createListeners.indexOf(listener);
+      if (index >= 0) this.createListeners.splice(index, 1);
+    });
+  }
+
+  onDidDelete(listener: () => void): Disposable {
+    this.deleteListeners.push(listener);
+    return new Disposable(() => {
+      const index = this.deleteListeners.indexOf(listener);
+      if (index >= 0) this.deleteListeners.splice(index, 1);
+    });
+  }
+
+  fireChange(): void {
+    for (const listener of [...this.changeListeners]) listener();
+  }
+
+  fireCreate(): void {
+    for (const listener of [...this.createListeners]) listener();
+  }
+
+  fireDelete(): void {
+    for (const listener of [...this.deleteListeners]) listener();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+  }
+}
+
 export interface Stub {
   workspaceFolders: Array<{ uri: StubUri }> | undefined;
   activeTextEditor: StubTextEditor | undefined;
   statusBarItems: StubStatusBarItem[];
   outputChannels: StubOutputChannel[];
   treeViews: StubTreeView[];
+  watchers: StubWatcher[];
   messages: StubMessage[];
   informationChoices: string[];
   quickPick: QuickPickHandler;
@@ -164,6 +233,7 @@ export const stub: Stub = {
   statusBarItems: [],
   outputChannels: [],
   treeViews: [],
+  watchers: [],
   messages: [],
   informationChoices: [],
   quickPick: () => undefined,
@@ -179,6 +249,7 @@ export const stub: Stub = {
     this.statusBarItems = [];
     this.outputChannels = [];
     this.treeViews = [];
+    this.watchers = [];
     this.messages = [];
     this.informationChoices = [];
     this.quickPick = () => undefined;
@@ -296,6 +367,11 @@ export const window = {
 export const workspace = {
   get workspaceFolders(): Array<{ uri: StubUri }> | undefined {
     return stub.workspaceFolders;
+  },
+  createFileSystemWatcher(pattern: unknown): StubWatcher {
+    const watcher = new FileSystemWatcherStub(pattern);
+    stub.watchers.push(watcher);
+    return watcher;
   },
 };
 

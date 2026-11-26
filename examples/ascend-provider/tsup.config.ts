@@ -7,8 +7,8 @@ export default defineConfig({
   // The bundled CJS dependencies expect `require`, which ESM does not provide.
   banner: {
     js: [
-      "import { createRequire as __mpClangdCreateRequire } from 'node:module';",
-      'const require = __mpClangdCreateRequire(import.meta.url);',
+      "import { createRequire as __mp-clangdCreateRequire } from 'node:module';",
+      'const require = __mp-clangdCreateRequire(import.meta.url);',
     ].join('\n'),
   },
 });

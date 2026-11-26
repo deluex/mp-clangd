@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { getWorkspaceDir } from './workspace.js';
 
-export const CLANGD_ARGUMENT = '--compile-commands-dir=.mpclangd';
+export const CLANGD_ARGUMENT = '--compile-commands-dir=.mp-clangd';
 
 const CLANGD_RESTART_COMMAND = 'clangd.restart';
 
@@ -82,7 +82,7 @@ export async function ensureClangdArguments(): Promise<boolean> {
   }
 
   const choice = await vscode.window.showInformationMessage(
-    `mp_clangd: clangd.arguments does not contain "${CLANGD_ARGUMENT}". Add it to .vscode/settings.json?`,
+    `mp-clangd: clangd.arguments does not contain "${CLANGD_ARGUMENT}". Add it to .vscode/settings.json?`,
     'Add',
     'Not Now',
   );
@@ -96,7 +96,7 @@ export async function ensureClangdArguments(): Promise<boolean> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     void vscode.window.showWarningMessage(
-      `mp_clangd: cannot update .vscode/settings.json: ${message}. Add "${CLANGD_ARGUMENT}" to clangd.arguments manually.`,
+      `mp-clangd: cannot update .vscode/settings.json: ${message}. Add "${CLANGD_ARGUMENT}" to clangd.arguments manually.`,
     );
     return false;
   }
@@ -104,7 +104,7 @@ export async function ensureClangdArguments(): Promise<boolean> {
   mkdirSync(path.dirname(settingsPath), { recursive: true });
   writeFileSync(settingsPath, updated, 'utf8');
   void vscode.window.showInformationMessage(
-    `mp_clangd: added "${CLANGD_ARGUMENT}" to .vscode/settings.json.`,
+    `mp-clangd: added "${CLANGD_ARGUMENT}" to .vscode/settings.json.`,
   );
   return true;
 }
@@ -116,10 +116,10 @@ export async function restartClangd(): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes('not found')) {
       void vscode.window.showWarningMessage(
-        'mp_clangd: the clangd.restart command is unavailable; install or enable the clangd extension.',
+        'mp-clangd: the clangd.restart command is unavailable; install or enable the clangd extension.',
       );
       return;
     }
-    void vscode.window.showWarningMessage(`mp_clangd: clangd.restart failed: ${message}`);
+    void vscode.window.showWarningMessage(`mp-clangd: clangd.restart failed: ${message}`);
   }
 }

@@ -19,7 +19,7 @@ interface StateFile {
   headerHistory: Record<string, HeaderRoot[]>;
 }
 
-const STATE_DIRECTORY = '.mpclangd';
+const STATE_DIRECTORY = '.mp-clangd';
 const STATE_FILE = 'state.json';
 const MAX_HISTORY = 20;
 

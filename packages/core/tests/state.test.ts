@@ -84,11 +84,11 @@ describe('StateStore', () => {
   it('treats missing or corrupt state as empty', () => {
     dir = mkdtempSync(join(tmpdir(), 'mp-clangd-state-'));
     const store = StateStore.load(dir);
-    expect(store.path).toBe(join(dir, '.mpclangd', 'state.json'));
+    expect(store.path).toBe(join(dir, '.mp-clangd', 'state.json'));
     expect(store.activeProfile).toBeUndefined();
 
-    mkdirSync(join(dir, '.mpclangd'), { recursive: true });
-    writeFileSync(join(dir, '.mpclangd', 'state.json'), '{not json');
+    mkdirSync(join(dir, '.mp-clangd'), { recursive: true });
+    writeFileSync(join(dir, '.mp-clangd', 'state.json'), '{not json');
     const corrupt = StateStore.load(dir);
     expect(corrupt.activeProfile).toBeUndefined();
     expect(corrupt.getHeaderHistory('p1', '/w/h.h')).toEqual([]);

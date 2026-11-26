@@ -1,19 +1,19 @@
-# Ascend 示例 provider
+# Ascend manifest producer（示例）
 
-本目录是 mp_clangd 的 Ascend C 示例 provider。它不属于核心，只演示插件层如何把 `bisheng`/`ccec` 的多 pass 编译展开成 mp_clangd 可直接消费的 ProfileSet：
+本目录是 mp-clangd 的 Ascend C 示例 **manifest producer**。它不属于扩展运行时，只演示外部工具如何把 `bisheng`/`ccec` 的多 pass 编译展开成可直接作为 `mp-clangd.manifest.json` 的 ProfileSet：
 
 - 从 `compile_commands.json` 或构建日志中取得 kernel entry；
 - 对匹配 preset 的 entry 执行 compiler probe（`-v -c`），解析 cc1 命令行，并用 `-dM -E` 校验 preset 宏；
-- probe 结果按编译器/参数/源文件 mtime 缓存在 `.mpclangd/cache/probe/<hash>.json`，命中时不再启动编译器；
+- probe 结果按编译器/参数/源文件 mtime 缓存在 `.mp-clangd/cache/probe/<hash>.json`，命中时不再启动编译器；
 - probe 或宏校验失败时按 entry 回退为 `unverified: true`，继续处理其他 entry；
 - 为每个 pass 生成一个 profile：`<base>/AIC`、`<base>/AIV`；
 - 移除目标编译器专有参数，补上 pass 宏与 Ascend 关键字擦除宏。
 
-preset 的字段语义见 [docs/usage.md](../../docs/usage.md) 的“Ascend preset”一节。
+preset 的字段语义见 `preset.yaml` 与第 2.3 节。
 
 ## 1. 构建
 
-在 mp_clangd 仓库根目录：
+在 mp-clangd 仓库根目录：
 
 ```bash
 npm install
@@ -29,10 +29,13 @@ npm run build --workspace @mp-clangd/ascend-provider
 ```bash
 node examples/ascend-provider/dist/main.js \
   --workspace /path/to/workspace \
-  --preset examples/ascend-provider/preset.yaml
+  --preset examples/ascend-provider/preset.yaml \
+  --cdb /path/to/build/compile_commands.json \
+  --build-log /path/to/bisheng.log \
+  > /path/to/workspace/mp-clangd.manifest.json
 ```
 
-不传 `--preset` 时，默认使用与 `dist/` 同级的 `preset.yaml`（仓库内即 `examples/ascend-provider/preset.yaml`）。如果把 `dist/` 的内容平铺到其他目录，请显式传 `--preset`。
+执行后用 VSCode 扩展打开 workspace；扩展会读取 `mp-clangd.manifest.json`。不传 `--preset` 时，默认使用与 `dist/` 同级的 `preset.yaml`（仓库内即 `examples/ascend-provider/preset.yaml`）。如果把 `dist/` 的内容平铺到其他目录，请显式传 `--preset`。
 
 ### 2.1 选项
 
@@ -40,24 +43,24 @@ node examples/ascend-provider/dist/main.js \
 |---|---|
 | `--workspace <dir>` | workspace 根目录；默认是当前目录。相对路径按当前目录解析。 |
 | `--preset <file>` | preset 文件；默认是与 `dist/` 同级的 `preset.yaml`。 |
-| `--cdb <file>` | 指定 `compile_commands.json`，可重复；指定后不再自动发现 CDB。 |
+| `--cdb <file>` | 指定 `compile_commands.json`，可重复；每个 CDB 生成一个基础 profile。 |
 | `--build-log <file>` | 从构建日志采集 `bisheng`/`ccec` entry。 |
 | `--help`, `-h` | 显示帮助。 |
 
-不传 `--cdb` 时，使用与内置 `builtin:cdb` 相同的发现规则：workspace 根目录、`build*/**`、`out/**`、`cmake-build-*/**`，最大深度 4，忽略 `.git`、`node_modules`、`.tmp`、`.mpclangd`。
+不传 `--cdb` 时只输出 `--build-log` 采集的 `harvested` profile；producer 不再自动发现 CDB。
 
 ### 2.2 输入与输出
 
 - 输入：一个或多个 CDB，和/或一份构建日志。
 - 输出：stdout 上的 ProfileSet JSON；错误写 stderr，退出码非 0。
-- 不写 ProfileSet 文件；需要保存时由调用方重定向或用 `command` provider 的 `output` 选项。
-- probe 依赖 `<workspace>/.mpclangd/cache/probe/`；workspace 必须可写。
+- 典型用法是重定向到 workspace 根目录的 `mp-clangd.manifest.json`，由扩展直接消费。
+- probe 依赖 `<workspace>/.mp-clangd/cache/probe/`；workspace 必须可写。
 - 运行前请确认 `bisheng` 或 `ccec` 在 `PATH` 中，或 CDB/日志里是绝对路径。
 
 ### 2.3 probe 缓存、宏校验与回退
 
-- **缓存**：每个匹配 entry 的 probe 结果写入 `<workspace>/.mpclangd/cache/probe/<hash>.json`。缓存键是 sha1(编译器路径 + 编译器 mtime + `entry.directory` + `entry.arguments` + 源文件 mtime)；命中时跳过编译器调用。
-- **临时目录**：未命中时在 `.mpclangd/cache/probe/run-<uuid>/` 下生成 probe 输出；运行结束（成功或失败）后递归删除该目录及其中所有 cube/vec `.o`，不会累积对象文件。
+- **缓存**：每个匹配 entry 的 probe 结果写入 `<workspace>/.mp-clangd/cache/probe/<hash>.json`。缓存键是 sha1(编译器路径 + 编译器 mtime + `entry.directory` + `entry.arguments` + 源文件 mtime)；命中时跳过编译器调用。
+- **临时目录**：未命中时在 `.mp-clangd/cache/probe/run-<uuid>/` 下生成 probe 输出；运行结束（成功或失败）后递归删除该目录及其中所有 cube/vec `.o`，不会累积对象文件。
 - **宏校验**：对每个 pass 的 cc1 命令追加 `-dM -E`，检查 preset 为该 pass 声明的每个宏是否已定义；校验结果随 pass 一起缓存。
 - **回退**：probe 抛错或宏校验失败时，该 entry 用原 driver 命令 + preset 的 pass 名称生成回退 entry，并置 `unverified: true`；stderr 输出一行警告，其他 entry 与 profile 继续生成。
 - **资源上限**：probe 与宏校验的 `spawnSync` 使用 64 MiB `maxBuffer` 和 120 秒超时，避免大输出或卡死。
@@ -87,7 +90,7 @@ node examples/ascend-provider/dist/main.js \
 - `default/AIC`：entry 包含 `-D__DAV_CUBE__=1`；
 - `default/AIV`：entry 包含 `-D__DAV_VEC__=1`。
 
-probe 会在 fixture 目录下生成 `.mpclangd/cache/probe/`，其中只有 `<hash>.json` 缓存；临时 `run-<uuid>/` 目录在每次 probe 后删除。`.mpclangd/` 被仓库 `.gitignore` 忽略。
+probe 会在 fixture 目录下生成 `.mp-clangd/cache/probe/`，其中只有 `<hash>.json` 缓存；临时 `run-<uuid>/` 目录在每次 probe 后删除。`.mp-clangd/` 被仓库 `.gitignore` 忽略。
 
 ## 4. 使用 `--build-log`
 
@@ -116,7 +119,7 @@ cd /path/to/build && bisheng -x cce --npu-arch=dav-2201 -I/path/to/include -c /p
 
 ## 5. `cann_tmp` 容器验收
 
-环境基线：容器 `cann_tmp` 内有 CANN 9.2.0、`bisheng` 在 `PATH` 中，但没有 Node。以下命令在 mp_clangd 仓库根目录执行，使用宿主机 Node 24。
+环境基线：容器 `cann_tmp` 内有 CANN 9.2.0、`bisheng` 在 `PATH` 中，但没有 Node。以下命令在 mp-clangd 仓库根目录执行，使用宿主机 Node 24。
 
 ### 5.1 准备
 
@@ -206,15 +209,15 @@ podman exec cann_tmp /tmp/node /tmp/ascend-provider/main.js \
 probe 缓存与临时文件核验（同一次运行后）：
 
 ```bash
-podman exec cann_tmp find /tmp/minimal/.mpclangd -printf '%y %p %s\n'
-podman exec cann_tmp cat /tmp/minimal/.mpclangd/cache/probe/*.json
+podman exec cann_tmp find /tmp/minimal/.mp-clangd -printf '%y %p %s\n'
+podman exec cann_tmp cat /tmp/minimal/.mp-clangd/cache/probe/*.json
 ```
 
 实际结果只有一份缓存文件；内容为 pass 名称与 `-dM` 校验结果，不含对象文件：
 
 ```text
-d /tmp/minimal/.mpclangd/cache/probe
-f /tmp/minimal/.mpclangd/cache/probe/<sha1>.json
+d /tmp/minimal/.mp-clangd/cache/probe
+f /tmp/minimal/.mp-clangd/cache/probe/<sha1>.json
 
 {
   "passes": [
@@ -450,13 +453,13 @@ podman exec cann_tmp rm -rf /tmp/ops-transformer
 
 ### 7.1 UNVERIFIED：stock clangd 解析物化 CDB
 
-- **已尝试**：验证了 `.mpclangd/compile_commands.json` 的生成与内容（每个文件一条 entry，AIC/AIV 宏正确），但没有启动 clangd。
+- **已尝试**：验证了 `.mp-clangd/compile_commands.json` 的生成与内容（每个文件一条 entry，AIC/AIV 宏正确），但没有启动 clangd。
 - **无法执行的原因**：宿主机与 `cann_tmp` 容器均没有 clangd 二进制；按约束不安装 OS 包。
 - **操作员手工步骤**：
   1. 在安装 clangd（建议 ≥18）与官方 VSCode clangd 扩展的环境打开 workspace。
-  2. 确保 `.vscode/settings.json` 含 `"clangd.arguments": ["--compile-commands-dir=.mpclangd"]`。
-  3. 在 workspace 运行 `mp-clangd refresh`（或已存在合法的 `.mpclangd/compile_commands.json`）。
-  4. 执行 `clangd --compile-commands-dir=.mpclangd --check=<workspace>/kernel.cpp`，确认输出了编译命令且没有 “Failed to find compilation database” 类错误。
+  2. 确保 `.vscode/settings.json` 含 `"clangd.arguments": ["--compile-commands-dir=.mp-clangd"]`。
+  3. 在扩展中执行 `mp-clangd: Refresh`（或已存在合法的 `.mp-clangd/compile_commands.json`）。
+  4. 执行 `clangd --compile-commands-dir=.mp-clangd --check=<workspace>/kernel.cpp`，确认输出了编译命令且没有 “Failed to find compilation database” 类错误。
   5. 在 VSCode 中打开 `kernel.cpp`，确认 include 与符号跳转可用、诊断中没有配置加载错误。
 
 ### 7.2 UNVERIFIED：状态栏 profile/unit 切换
@@ -466,7 +469,7 @@ podman exec cann_tmp rm -rf /tmp/ops-transformer
 - **操作员手工步骤**：
   1. 构建扩展：`npm run build --workspace mp-clangd-vscode`。
   2. 启动扩展宿主：`code --extensionDevelopmentPath=<repo>/packages/vscode-extension <workspace>`，并安装官方 clangd 扩展。
-  3. 点击左侧状态栏 profile，选择 `default/AIV` 或 `build/AIV`，确认 `.mpclangd/compile_commands.json` 中对应 entry 含 `-D__DAV_VEC__=1`。
+  3. 点击左侧状态栏 profile，选择 `default/AIV` 或 `build/AIV`，确认 `.mp-clangd/compile_commands.json` 中对应 entry 含 `-D__DAV_VEC__=1`。
   4. 打开有多个 unit 的文件，点击右侧状态栏 unit，选择另一项，确认物化 CDB 与 clangd 诊断随之更新。
   5. 确认 clangd 被重启或重新加载（扩展调用 `clangd.restart`）。
 
@@ -475,15 +478,15 @@ podman exec cann_tmp rm -rf /tmp/ops-transformer
 - **已尝试**：验证了 include 图与 header model 的单元测试；未在 VSCode 树视图中操作。
 - **无法执行的原因**：当前环境没有 VSCode UI/扩展宿主，无法打开头文件、查看 Include Paths 视图或跨会话验证记忆。
 - **操作员手工步骤**：
-  1. 在扩展宿主中打开包含多个根 TU 的头文件，确认 `mp_clangd Include Paths` 视图列出所有根 TU 与 include 链。
+  1. 在扩展宿主中打开包含多个根 TU 的头文件，确认 `mp-clangd Include Paths` 视图列出所有根 TU 与 include 链。
   2. 确认默认根符合优先级：导航来源文件 → 历史选择 → 路径字母序第一条。
-  3. 通过 `mp_clangd: Select Header Root` 或点击树节点切换根，确认 `.mpclangd/compile_commands.json` 中该头文件的 entry 变为新根 TU 的命令。
-  4. 重新打开 workspace 或重新激活扩展，确认该头文件仍选择上次根（`.mpclangd/state.json` 中的 `headerRoots`/`headerHistory`）。
+  3. 通过 `mp-clangd: Select Header Root` 或点击树节点切换根，确认 `.mp-clangd/compile_commands.json` 中该头文件的 entry 变为新根 TU 的命令。
+  4. 重新打开 workspace 或重新激活扩展，确认该头文件仍选择上次根（`.mp-clangd/state.json` 中的 `headerRoots`/`headerHistory`）。
 
 ## 8. 已知限制
 
 - probe 依赖真实编译器；每个匹配 entry 首次运行会执行一次 `-v -c` 与每个 pass 一次 `-dM -E`，之后命中缓存。
-- 缓存键包含编译器 mtime、参数与源文件 mtime，但不包含 preset 内容；修改 preset 后如需强制重新 probe，请删除 `.mpclangd/cache/probe/`。
+- 缓存键包含编译器 mtime、参数与源文件 mtime，但不包含 preset 内容；修改 preset 后如需强制重新 probe，请删除 `.mp-clangd/cache/probe/`。
 - `-dM` 校验只覆盖 preset 声明的宏，不比较完整宏集合；校验失败时该 entry 标记 `unverified: true`。
 - 构建日志的 `cd` 目录不支持空格；分离式选项可能误判源文件。
 - `dist/main.js` 不是完全自包含：运行时需要 `yaml` 与 `shell-quote`。

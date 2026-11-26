@@ -36,7 +36,7 @@ function oneLine(message: string): string {
 
 function warnUnverified(entry: CompileEntry, reason: string): void {
   process.stderr.write(
-    `mp_clangd ascend-provider: ${reason} for "${entry.file}"; emitting unverified entries\n`,
+    `mp-clangd ascend-provider: ${reason} for "${entry.file}"; emitting unverified entries\n`,
   );
 }
 

@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@mp-clangd/core": "0.0.0",
-    "fast-glob": "^3.3.2",
     "shell-quote": "^1.8.2"
   }
 }

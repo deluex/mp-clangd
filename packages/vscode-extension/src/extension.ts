@@ -25,36 +25,38 @@ import {
   manifestStatus,
   materializeProfile,
   profilesFilePath,
-  providerStatuses,
   readProfilesFile,
-  registerBuiltin,
   resolveActiveProfile,
   runRefresh,
 } from './workspace.js';
 
-const COMMAND_SELECT_PROFILE = 'mpClangd.selectProfile';
-const COMMAND_SELECT_UNIT = 'mpClangd.selectUnit';
-const COMMAND_REFRESH = 'mpClangd.refresh';
-const COMMAND_DOCTOR = 'mpClangd.doctor';
-const OUTPUT_CHANNEL_NAME = 'mp_clangd';
+const COMMAND_SELECT_PROFILE = 'mp-clangd.selectProfile';
+const COMMAND_SELECT_UNIT = 'mp-clangd.selectUnit';
+const COMMAND_REFRESH = 'mp-clangd.refresh';
+const COMMAND_DOCTOR = 'mp-clangd.doctor';
+const OUTPUT_CHANNEL_NAME = 'mp-clangd';
 const COMPILE_COMMANDS_FILE = 'compile_commands.json';
+
+const MANIFEST_RELOAD_DELAY_MS = 300;
 
 let statusBar: StatusBar | undefined;
 let outputChannel: vscode.OutputChannel | undefined;
 let profileSetCache: ProfileSet | undefined;
 let headerTree: HeaderTree | undefined;
+let manifestWatcher: vscode.FileSystemWatcher | undefined;
+let manifestReloadTimer: ReturnType<typeof setTimeout> | undefined;
 
 function requireWorkspaceDir(): string | undefined {
   const workspaceDir = getWorkspaceDir();
   if (workspaceDir === undefined) {
-    void vscode.window.showErrorMessage('mp_clangd: open a workspace folder first.');
+    void vscode.window.showErrorMessage('mp-clangd: open a workspace folder first.');
   }
   return workspaceDir;
 }
 
 function showError(error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);
-  void vscode.window.showErrorMessage(`mp_clangd: ${message}`);
+  void vscode.window.showErrorMessage(`mp-clangd: ${message}`);
 }
 
 function countLabel(count: number, noun: string): string {
@@ -70,6 +72,45 @@ async function profileSetFor(workspaceDir: string): Promise<ProfileSet> {
   return profileSetCache;
 }
 
+async function reloadManifest(workspaceDir: string): Promise<void> {
+  try {
+    profileSetCache = undefined;
+    const profileSet = await loadProfileSet(workspaceDir);
+    atomicWriteJson(profilesFilePath(workspaceDir), profileSet);
+
+    const state = StateStore.load(workspaceDir);
+    const profile = resolveActiveProfile(profileSet, state);
+    if (profile === undefined) {
+      void vscode.window.showWarningMessage('mp-clangd: manifest contains no profiles.');
+      return;
+    }
+    if (state.activeProfile !== profile.id) {
+      state.setActiveProfile(profile.id);
+      state.save();
+    }
+
+    materializeProfile(workspaceDir, state, profile);
+    statusBar?.update(profile.id);
+    await headerTree?.setProfile(profile);
+    await restartClangd();
+    void vscode.window.showInformationMessage(
+      `mp-clangd: reloaded ${countLabel(profileSet.profiles.length, 'profile')} from manifest.`,
+    );
+  } catch (error) {
+    showError(error);
+  }
+}
+
+function scheduleManifestReload(workspaceDir: string): void {
+  if (manifestReloadTimer !== undefined) {
+    clearTimeout(manifestReloadTimer);
+  }
+  manifestReloadTimer = setTimeout(() => {
+    manifestReloadTimer = undefined;
+    void reloadManifest(workspaceDir);
+  }, MANIFEST_RELOAD_DELAY_MS);
+}
+
 async function selectProfile(): Promise<void> {
   const workspaceDir = requireWorkspaceDir();
   if (workspaceDir === undefined) {
@@ -78,14 +119,14 @@ async function selectProfile(): Promise<void> {
 
   try {
     const profileSet = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Window, title: 'mp_clangd: collecting profiles' },
+      { location: vscode.ProgressLocation.Window, title: 'mp-clangd: collecting profiles' },
       () => loadProfileSet(workspaceDir),
     );
     profileSetCache = profileSet;
     atomicWriteJson(profilesFilePath(workspaceDir), profileSet);
 
     if (profileSet.profiles.length === 0) {
-      void vscode.window.showWarningMessage('mp_clangd: no profiles found.');
+      void vscode.window.showWarningMessage('mp-clangd: no profiles found.');
       return;
     }
 
@@ -95,7 +136,7 @@ async function selectProfile(): Promise<void> {
         description: countLabel(profile.entries.length, 'entry'),
         profile,
       })),
-      { placeHolder: 'Select an mp_clangd profile' },
+      { placeHolder: 'Select an mp-clangd profile' },
     );
     if (picked === undefined) {
       return;
@@ -110,7 +151,7 @@ async function selectProfile(): Promise<void> {
 
     await ensureClangdArguments();
     await restartClangd();
-    void vscode.window.showInformationMessage(`mp_clangd: active profile ${picked.profile.id}`);
+    void vscode.window.showInformationMessage(`mp-clangd: active profile ${picked.profile.id}`);
   } catch (error) {
     showError(error);
   }
@@ -125,7 +166,7 @@ async function selectUnit(): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   const file = editor === undefined ? undefined : path.resolve(editor.document.uri.fsPath);
   if (file === undefined) {
-    void vscode.window.showWarningMessage('mp_clangd: open a C/C++ file to select a compile unit.');
+    void vscode.window.showWarningMessage('mp-clangd: open a C/C++ file to select a compile unit.');
     return;
   }
 
@@ -135,7 +176,7 @@ async function selectUnit(): Promise<void> {
     const profile = resolveActiveProfile(profileSet, state);
     if (profile === undefined) {
       void vscode.window.showWarningMessage(
-        'mp_clangd: no profiles found; run "mp_clangd: Refresh" first.',
+        'mp-clangd: no profiles found; run "mp-clangd: Refresh" first.',
       );
       return;
     }
@@ -143,7 +184,7 @@ async function selectUnit(): Promise<void> {
     const units = unitsForFile(profile, file);
     if (units.length === 0) {
       void vscode.window.showWarningMessage(
-        `mp_clangd: no compile units for ${path.basename(file)} in profile "${profile.id}".`,
+        `mp-clangd: no compile units for ${path.basename(file)} in profile "${profile.id}".`,
       );
       return;
     }
@@ -168,7 +209,7 @@ async function selectUnit(): Promise<void> {
     statusBar?.update(profile.id, units.length > 1 ? picked.unit.label : undefined);
     await restartClangd();
     void vscode.window.showInformationMessage(
-      `mp_clangd: compile unit for ${path.basename(file)}: ${picked.unit.label}`,
+      `mp-clangd: compile unit for ${path.basename(file)}: ${picked.unit.label}`,
     );
   } catch (error) {
     showError(error);
@@ -183,7 +224,7 @@ async function refresh(): Promise<void> {
 
   try {
     const result = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Window, title: 'mp_clangd: refreshing profiles' },
+      { location: vscode.ProgressLocation.Window, title: 'mp-clangd: refreshing profiles' },
       () => runRefresh(workspaceDir),
     );
     profileSetCache = result.profileSet;
@@ -193,7 +234,7 @@ async function refresh(): Promise<void> {
     statusBar?.update(profile?.id);
     await headerTree?.setProfile(profile);
     void vscode.window.showInformationMessage(
-      `mp_clangd: refreshed ${countLabel(result.profileSet.profiles.length, 'profile')} and wrote ${result.cdbPath}`,
+      `mp-clangd: refreshed ${countLabel(result.profileSet.profiles.length, 'profile')} and wrote ${result.cdbPath}`,
     );
   } catch (error) {
     showError(error);
@@ -220,7 +261,7 @@ async function doctor(): Promise<void> {
     ? ''
     : ` (${countLabel(profileCount, 'profile')})`;
 
-  outputChannel.appendLine('mp_clangd doctor');
+  outputChannel.appendLine('mp-clangd doctor');
   outputChannel.appendLine(`workspace: ${workspaceDir}`);
   outputChannel.appendLine(
     `${checkLabel(existsSync(profilesFilePath(workspaceDir)))} ${MPCLANGD_DIRECTORY}/${PROFILES_FILE}`,
@@ -235,25 +276,16 @@ async function doctor(): Promise<void> {
     `${checkLabel(hasClangdArgument(workspaceDir))} clangd.arguments contains ${CLANGD_ARGUMENT}`,
   );
   const manifest = manifestStatus(workspaceDir);
-  if (manifest !== undefined) {
-    const detail = manifest.ok
+  const detail = manifest === undefined
+    ? 'missing'
+    : manifest.ok
       ? 'ok'
       : `failed - ${(manifest.error ?? 'unknown error').replace(/\s+/g, ' ').trim()}`;
-    outputChannel.appendLine(`input manifest: ${detail}`);
-  } else {
-    for (const status of await providerStatuses(workspaceDir)) {
-      const detail = status.ok
-        ? 'ok'
-        : `failed - ${(status.error ?? 'unknown error').replace(/\s+/g, ' ').trim()}`;
-      outputChannel.appendLine(`provider ${status.use}: ${detail}`);
-    }
-  }
+  outputChannel.appendLine(`input manifest: ${detail}`);
   outputChannel.show(true);
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  registerBuiltin();
-
   statusBar = new StatusBar();
   context.subscriptions.push(statusBar);
 
@@ -269,6 +301,19 @@ export function activate(context: vscode.ExtensionContext): void {
     const profileSet = readProfilesFile(workspaceDir);
     profile = profileSet === undefined ? undefined : resolveActiveProfile(profileSet, state);
     statusBar.update(profile?.id ?? state.activeProfile);
+
+    manifestWatcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(workspaceDir, 'mp-clangd.manifest.json'),
+    );
+    manifestWatcher.onDidChange(() => scheduleManifestReload(workspaceDir));
+    manifestWatcher.onDidCreate(() => scheduleManifestReload(workspaceDir));
+    manifestWatcher.onDidDelete(() => {
+      profileSetCache = undefined;
+      void vscode.window.showWarningMessage(
+        'mp-clangd: manifest deleted; keeping the last materialized CDB.',
+      );
+    });
+    context.subscriptions.push(manifestWatcher);
   }
 
   const navigation = new NavigationTracker();
@@ -291,6 +336,12 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): void {
+  if (manifestReloadTimer !== undefined) {
+    clearTimeout(manifestReloadTimer);
+    manifestReloadTimer = undefined;
+  }
+  manifestWatcher?.dispose();
+  manifestWatcher = undefined;
   profileSetCache = undefined;
   headerTree = undefined;
   statusBar?.dispose();

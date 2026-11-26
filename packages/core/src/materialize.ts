@@ -92,7 +92,7 @@ export function materialize(input: MaterializeInput): CompileEntry[] {
 }
 
 export function writeCompileCommands(workspaceDir: string, entries: CompileEntry[]): string {
-  const file = join(workspaceDir, '.mpclangd', 'compile_commands.json');
+  const file = join(workspaceDir, '.mp-clangd', 'compile_commands.json');
   atomicWriteJson(file, entries);
   return file;
 }

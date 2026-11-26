@@ -249,7 +249,7 @@ describe('probeEntry', () => {
     const capture = join(dir, 'capture.json');
     const compiler = writeFakeCompiler(dir, { capture });
     const entry = makeEntry(dir, compiler);
-    const cacheDir = join(dir, '.mpclangd', 'cache');
+    const cacheDir = join(dir, '.mp-clangd', 'cache');
 
     const passes = await probeEntry(entry, preset, cacheDir);
 
@@ -277,7 +277,7 @@ describe('probeEntry', () => {
   it('accepts probe stderr larger than the default 1 MiB buffer', async () => {
     dir = mkdtempSync(join(tmpdir(), 'mp-clangd-probe-'));
     const compiler = writeFakeCompiler(dir, { padStderr: true });
-    const cacheDir = join(dir, '.mpclangd', 'cache');
+    const cacheDir = join(dir, '.mp-clangd', 'cache');
 
     const passes = await probeEntry(makeEntry(dir, compiler), preset, cacheDir);
     expect(passes.map((pass) => pass.name)).toEqual(['AIC', 'AIV']);
@@ -289,7 +289,7 @@ describe('probeEntry', () => {
     const counter = join(dir, 'counter.txt');
     const compiler = writeFakeCompiler(dir, { counter });
     const entry = makeEntry(dir, compiler);
-    const cacheDir = join(dir, '.mpclangd', 'cache');
+    const cacheDir = join(dir, '.mp-clangd', 'cache');
 
     const first = await probeEntry(entry, preset, cacheDir);
     expect(readFileSync(counter, 'utf8')).toHaveLength(1);
@@ -315,7 +315,7 @@ describe('probeEntry', () => {
   it('removes the temporary probe directory and device objects', async () => {
     dir = mkdtempSync(join(tmpdir(), 'mp-clangd-probe-'));
     const compiler = writeFakeCompiler(dir);
-    const cacheDir = join(dir, '.mpclangd', 'cache');
+    const cacheDir = join(dir, '.mp-clangd', 'cache');
 
     await probeEntry(makeEntry(dir, compiler), preset, cacheDir);
 
@@ -330,7 +330,7 @@ describe('probeEntry', () => {
     dir = mkdtempSync(join(tmpdir(), 'mp-clangd-probe-'));
     const counter = join(dir, 'counter.txt');
     const compiler = writeFakeCompiler(dir, { counter });
-    const cacheDir = join(dir, '.mpclangd', 'cache');
+    const cacheDir = join(dir, '.mp-clangd', 'cache');
 
     await probeEntry(makeEntry(dir, compiler), preset, cacheDir);
     await probeEntry(makeEntry(dir, compiler, ['-DEXTRA=1']), preset, cacheDir);
@@ -343,7 +343,7 @@ describe('probeEntry', () => {
     dir = mkdtempSync(join(tmpdir(), 'mp-clangd-probe-'));
     const compiler = writeFakeCompiler(dir, { macros: 'partial' });
     const entry = makeEntry(dir, compiler);
-    const cacheDir = join(dir, '.mpclangd', 'cache');
+    const cacheDir = join(dir, '.mp-clangd', 'cache');
 
     const passes = await probeEntry(entry, preset, cacheDir);
     expect(passes.map((pass) => pass.verified)).toEqual([false, false]);
@@ -406,7 +406,7 @@ describe('probeEntry', () => {
     dir = mkdtempSync(join(tmpdir(), 'mp-clangd-probe-'));
     const compiler = writeFakeCompiler(dir);
     const entry = makeEntry(dir, compiler);
-    const cacheDir = join(dir, '.mpclangd', 'cache');
+    const cacheDir = join(dir, '.mp-clangd', 'cache');
 
     const out = await buildAscendProfileSet(
       { profiles: [{ id: 'base', entries: [entry] }] },

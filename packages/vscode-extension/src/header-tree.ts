@@ -19,9 +19,9 @@ import { isSourceFile, type NavigationTracker } from './navigation.js';
 import type { StatusBar } from './status-bar.js';
 import { materializeProfile } from './workspace.js';
 
-export const HEADER_PATHS_VIEW_ID = 'mpClangd.headerPaths';
-export const COMMAND_SHOW_HEADER_PATHS = 'mpClangd.showHeaderPaths';
-export const COMMAND_SELECT_HEADER_ROOT = 'mpClangd.selectHeaderRoot';
+export const HEADER_PATHS_VIEW_ID = 'mp-clangd.headerPaths';
+export const COMMAND_SHOW_HEADER_PATHS = 'mp-clangd.showHeaderPaths';
+export const COMMAND_SELECT_HEADER_ROOT = 'mp-clangd.selectHeaderRoot';
 
 export interface HeaderRootNode extends HeaderTreeItem {
   kind: 'root';
@@ -38,7 +38,7 @@ export type HeaderTreeNode = HeaderRootNode | HeaderChainNode;
 
 function showError(error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);
-  void vscode.window.showErrorMessage(`mp_clangd: ${message}`);
+  void vscode.window.showErrorMessage(`mp-clangd: ${message}`);
 }
 
 function activeFilePath(): string | undefined {
@@ -85,7 +85,7 @@ class HeaderTreeProvider
       );
       item.description = node.selected ? 'selected' : path.dirname(node.rootFile);
       item.tooltip = node.rootFile;
-      item.contextValue = 'mpClangdHeaderRoot';
+      item.contextValue = 'mp-clangdHeaderRoot';
       item.command = {
         command: COMMAND_SELECT_HEADER_ROOT,
         title: 'Select Header Root',
@@ -271,13 +271,13 @@ export class HeaderTree implements vscode.Disposable {
       const file = activeFilePath();
       if (file === undefined) {
         void vscode.window.showWarningMessage(
-          'mp_clangd: open a C/C++ file to show header paths.',
+          'mp-clangd: open a C/C++ file to show header paths.',
         );
         return;
       }
       if (this.profile === undefined || this.deps.workspaceDir === undefined) {
         void vscode.window.showWarningMessage(
-          'mp_clangd: no active profile; run "mp_clangd: Refresh" first.',
+          'mp-clangd: no active profile; run "mp-clangd: Refresh" first.',
         );
         return;
       }
@@ -285,7 +285,7 @@ export class HeaderTree implements vscode.Disposable {
       await this.showHeader(file);
       if (this.provider.currentRoots.length === 0) {
         void vscode.window.showWarningMessage(
-          `mp_clangd: no include chains for ${path.basename(file)} in the active profile.`,
+          `mp-clangd: no include chains for ${path.basename(file)} in the active profile.`,
         );
         return;
       }
@@ -306,7 +306,7 @@ export class HeaderTree implements vscode.Disposable {
       const workspaceDir = this.deps.workspaceDir;
       if (profile === undefined || workspaceDir === undefined) {
         void vscode.window.showWarningMessage(
-          'mp_clangd: no active profile; run "mp_clangd: Refresh" first.',
+          'mp-clangd: no active profile; run "mp-clangd: Refresh" first.',
         );
         return;
       }
@@ -314,7 +314,7 @@ export class HeaderTree implements vscode.Disposable {
       const header = this.currentHeader ?? activeFilePath();
       if (header === undefined) {
         void vscode.window.showWarningMessage(
-          'mp_clangd: open a C/C++ file to select a header root.',
+          'mp-clangd: open a C/C++ file to select a header root.',
         );
         return;
       }
@@ -324,7 +324,7 @@ export class HeaderTree implements vscode.Disposable {
         await this.showHeader(header);
         if (this.provider.currentRoots.length === 0) {
           void vscode.window.showWarningMessage(
-            `mp_clangd: no include chains for ${path.basename(header)} in the active profile.`,
+            `mp-clangd: no include chains for ${path.basename(header)} in the active profile.`,
           );
           return;
         }
@@ -358,7 +358,7 @@ export class HeaderTree implements vscode.Disposable {
     const unitKey = resolveUnitKey(profile, state, rootFile);
     if (unitKey === undefined) {
       void vscode.window.showWarningMessage(
-        `mp_clangd: no compile units for root ${path.basename(rootFile)}.`,
+        `mp-clangd: no compile units for root ${path.basename(rootFile)}.`,
       );
       return;
     }
@@ -366,7 +366,7 @@ export class HeaderTree implements vscode.Disposable {
     await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Window,
-        title: `mp_clangd: applying ${path.basename(rootFile)} for ${path.basename(header)}`,
+        title: `mp-clangd: applying ${path.basename(rootFile)} for ${path.basename(header)}`,
       },
       async () => {
         this.applyRoot(profile, state, header, { rootFile, unitKey }, true);
@@ -390,7 +390,7 @@ export class HeaderTree implements vscode.Disposable {
 
     await restartClangd();
     void vscode.window.showInformationMessage(
-      `mp_clangd: header root for ${path.basename(header)}: ${path.basename(rootFile)}`,
+      `mp-clangd: header root for ${path.basename(header)}: ${path.basename(rootFile)}`,
     );
   }
 

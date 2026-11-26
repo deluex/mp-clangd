@@ -33,7 +33,7 @@ function writeClangdSettings(): void {
   mkdirSync(join(workspaceDir(), '.vscode'), { recursive: true });
   writeFileSync(
     join(workspaceDir(), '.vscode', 'settings.json'),
-    JSON.stringify({ 'clangd.arguments': ['--compile-commands-dir=.mpclangd'] }),
+    JSON.stringify({ 'clangd.arguments': ['--compile-commands-dir=.mp-clangd'] }),
   );
 }
 
@@ -50,7 +50,7 @@ function makeCdbWorkspace(): void {
 }
 
 function writeManifest(value: unknown): void {
-  writeFileSync(join(workspaceDir(), 'mp_clangd.manifest.json'), JSON.stringify(value));
+  writeFileSync(join(workspaceDir(), 'mp-clangd.manifest.json'), JSON.stringify(value));
 }
 
 function activateExtension(): void {
@@ -94,20 +94,20 @@ describe('activate', () => {
     activateExtension();
 
     for (const command of [
-      'mpClangd.selectProfile',
-      'mpClangd.selectUnit',
-      'mpClangd.refresh',
-      'mpClangd.doctor',
-      'mpClangd.showHeaderPaths',
-      'mpClangd.selectHeaderRoot',
+      'mp-clangd.selectProfile',
+      'mp-clangd.selectUnit',
+      'mp-clangd.refresh',
+      'mp-clangd.doctor',
+      'mp-clangd.showHeaderPaths',
+      'mp-clangd.selectHeaderRoot',
     ]) {
       expect(stub.commandHandlers.has(command)).toBe(true);
     }
     expect(stub.statusBarItems).toHaveLength(2);
-    expect(stub.statusBarItems[0].text).toContain('mp_clangd');
+    expect(stub.statusBarItems[0].text).toContain('mp-clangd');
     expect(stub.statusBarItems[0].visible).toBe(true);
-    expect(stub.outputChannels.map((channel) => channel.name)).toContain('mp_clangd');
-    expect(stub.treeViews.map((view) => view.id)).toContain('mpClangd.headerPaths');
+    expect(stub.outputChannels.map((channel) => channel.name)).toContain('mp-clangd');
+    expect(stub.treeViews.map((view) => view.id)).toContain('mp-clangd.headerPaths');
   });
 });
 
@@ -115,12 +115,15 @@ describe('selectProfile', () => {
   it('writes profiles.json atomically and applies the selection', async () => {
     writeClangdSettings();
     makeCdbWorkspace();
+    writeManifest({
+      profiles: [{ id: 'build', compile_commands: 'build/compile_commands.json' }],
+    });
     stub.quickPick = (items) => items[0];
     activateExtension();
 
-    await commands.executeCommand('mpClangd.selectProfile');
+    await commands.executeCommand('mp-clangd.selectProfile');
 
-    const profilesPath = join(workspaceDir(), '.mpclangd', 'profiles.json');
+    const profilesPath = join(workspaceDir(), '.mp-clangd', 'profiles.json');
     expect(existsSync(profilesPath)).toBe(true);
     const profiles = JSON.parse(readFileSync(profilesPath, 'utf8')) as {
       profiles: Array<{ id: string }>;
@@ -128,15 +131,15 @@ describe('selectProfile', () => {
     expect(profiles.profiles.map((profile) => profile.id)).toEqual(['build']);
 
     expect(
-      readdirSync(join(workspaceDir(), '.mpclangd')).filter((name) => name.includes('.tmp-')),
+      readdirSync(join(workspaceDir(), '.mp-clangd')).filter((name) => name.includes('.tmp-')),
     ).toEqual([]);
 
     const state = JSON.parse(
-      readFileSync(join(workspaceDir(), '.mpclangd', 'state.json'), 'utf8'),
+      readFileSync(join(workspaceDir(), '.mp-clangd', 'state.json'), 'utf8'),
     ) as { activeProfile?: string };
     expect(state.activeProfile).toBe('build');
     expect(stub.statusBarItems[0].text).toContain('build');
-    expect(existsSync(join(workspaceDir(), '.mpclangd', 'compile_commands.json'))).toBe(true);
+    expect(existsSync(join(workspaceDir(), '.mp-clangd', 'compile_commands.json'))).toBe(true);
   });
 });
 
@@ -155,9 +158,9 @@ describe('selectUnit', () => {
       file,
       arguments: ['clang++', '-DB=1', '-c', file, '-o', 'b.o'],
     };
-    mkdirSync(join(workspaceDir(), '.mpclangd'), { recursive: true });
+    mkdirSync(join(workspaceDir(), '.mp-clangd'), { recursive: true });
     writeFileSync(
-      join(workspaceDir(), '.mpclangd', 'profiles.json'),
+      join(workspaceDir(), '.mp-clangd', 'profiles.json'),
       JSON.stringify({ profiles: [{ id: 'p', entries: [unitA, unitB] }] }),
     );
     const store = StateStore.load(workspaceDir());
@@ -170,7 +173,7 @@ describe('selectUnit', () => {
     stub.quickPick = (items) => items[1];
     activateExtension();
 
-    await commands.executeCommand('mpClangd.selectUnit');
+    await commands.executeCommand('mp-clangd.selectUnit');
 
     const reloaded = StateStore.load(workspaceDir());
     expect(reloaded.getUnitKey('p', file)).toBe(entryKey(unitB));
@@ -181,39 +184,11 @@ describe('selectUnit', () => {
     expect(stub.statusBarItems[1].text).toContain('B=1');
 
     const cdb = JSON.parse(
-      readFileSync(join(workspaceDir(), '.mpclangd', 'compile_commands.json'), 'utf8'),
+      readFileSync(join(workspaceDir(), '.mp-clangd', 'compile_commands.json'), 'utf8'),
     ) as Array<{ file: string; arguments: string[] }>;
     const headerEntry = cdb.find((entry) => entry.file === header);
     expect(headerEntry?.arguments).toContain('-DB=1');
     expect(headerEntry?.arguments).not.toContain('-DA=1');
-  });
-});
-
-describe('doctor', () => {
-  it('reports provider status', async () => {
-    writeClangdSettings();
-    const failScript = join(workspaceDir(), 'fail-provider.mjs');
-    writeFileSync(failScript, 'process.stderr.write("boom"); process.exit(3);');
-    writeFileSync(
-      join(workspaceDir(), 'mp_clangd.yaml'),
-      [
-        'providers:',
-        '  - use: builtin:cdb',
-        '  - use: command',
-        '    command:',
-        `      - ${JSON.stringify(process.execPath)}`,
-        `      - ${JSON.stringify(failScript)}`,
-      ].join('\n'),
-    );
-
-    activateExtension();
-    await commands.executeCommand('mpClangd.doctor');
-
-    const text = stub.outputChannels[0].lines.join('\n');
-    expect(text).toContain('provider builtin:cdb: ok');
-    expect(text).toContain('provider command: failed');
-    expect(text).toContain('boom');
-    expect(stub.outputChannels[0].visible).toBe(true);
   });
 });
 
@@ -235,10 +210,10 @@ describe('manifest input', () => {
     stub.quickPick = (items) => items[0];
     activateExtension();
 
-    await commands.executeCommand('mpClangd.selectProfile');
+    await commands.executeCommand('mp-clangd.selectProfile');
 
     const profiles = JSON.parse(
-      readFileSync(join(workspaceDir(), '.mpclangd', 'profiles.json'), 'utf8'),
+      readFileSync(join(workspaceDir(), '.mp-clangd', 'profiles.json'), 'utf8'),
     ) as { profiles: Array<{ id: string; entries: Array<{ file: string }> }> };
     expect(profiles.profiles[0].id).toBe('ascend/AIC');
     expect(profiles.profiles[0].entries.map((entry) => entry.file)).toEqual([
@@ -247,12 +222,54 @@ describe('manifest input', () => {
     ]);
 
     const cdb = JSON.parse(
-      readFileSync(join(workspaceDir(), '.mpclangd', 'compile_commands.json'), 'utf8'),
+      readFileSync(join(workspaceDir(), '.mp-clangd', 'compile_commands.json'), 'utf8'),
     ) as Array<{ file: string }>;
     expect(cdb.map((entry) => entry.file)).toEqual([
       join(workspaceDir(), 'a.cpp'),
       join(workspaceDir(), 'src', 'k.cpp'),
     ]);
+  });
+
+  it('reloads the materialized CDB when the manifest changes', async () => {
+    writeClangdSettings();
+    writeManifest({
+      profiles: [{
+        id: 'one',
+        entries: [{
+          directory: '.',
+          file: 'a.cpp',
+          arguments: ['clang++', '-DA=1', '-c', 'a.cpp'],
+        }],
+      }],
+    });
+    activateExtension();
+    await commands.executeCommand('mp-clangd.refresh');
+    expect(stub.watchers).toHaveLength(1);
+
+    writeManifest({
+      profiles: [{
+        id: 'two',
+        entries: [{
+          directory: '.',
+          file: 'b.cpp',
+          arguments: ['clang++', '-DB=1', '-c', 'b.cpp'],
+        }],
+      }],
+    });
+    stub.watchers[0].fireChange();
+
+    await vi.waitFor(() => {
+      const profiles = JSON.parse(
+        readFileSync(join(workspaceDir(), '.mp-clangd', 'profiles.json'), 'utf8'),
+      ) as { profiles: Array<{ id: string }> };
+      expect(profiles.profiles.map((profile) => profile.id)).toEqual(['two']);
+    });
+
+    const cdb = JSON.parse(
+      readFileSync(join(workspaceDir(), '.mp-clangd', 'compile_commands.json'), 'utf8'),
+    ) as Array<{ file: string }>;
+    expect(cdb.map((entry) => entry.file)).toEqual([join(workspaceDir(), 'b.cpp')]);
+    expect(stub.executedCommands).toContain('clangd.restart');
   });
 
   it('doctor reports the manifest input', async () => {
@@ -265,7 +282,7 @@ describe('manifest input', () => {
     });
     activateExtension();
 
-    await commands.executeCommand('mpClangd.doctor');
+    await commands.executeCommand('mp-clangd.doctor');
 
     const text = stub.outputChannels[0].lines.join('\n');
     expect(text).toContain('input manifest: ok');
@@ -294,9 +311,9 @@ describe('header tree', () => {
         arguments: ['clang++', '-DTWO=1', '-c', main2, '-o', 'main2.o'],
       },
     ];
-    mkdirSync(join(workspaceDir(), '.mpclangd'), { recursive: true });
+    mkdirSync(join(workspaceDir(), '.mp-clangd'), { recursive: true });
     writeFileSync(
-      join(workspaceDir(), '.mpclangd', 'profiles.json'),
+      join(workspaceDir(), '.mp-clangd', 'profiles.json'),
       JSON.stringify({ profiles: [{ id: 'p', entries }] }),
     );
 
@@ -320,7 +337,7 @@ describe('header tree', () => {
     expect(roots[0].chains[0]).toEqual([main1, header]);
 
     const main2Node = roots.find((root) => root.rootFile === main2);
-    await commands.executeCommand('mpClangd.selectHeaderRoot', main2Node);
+    await commands.executeCommand('mp-clangd.selectHeaderRoot', main2Node);
 
     const state = StateStore.load(workspaceDir());
     expect(state.getHeaderRoot('p', header)).toEqual({
@@ -330,7 +347,7 @@ describe('header tree', () => {
     expect(state.getHeaderHistory('p', header)[0]?.rootFile).toBe(main2);
 
     const cdb = JSON.parse(
-      readFileSync(join(workspaceDir(), '.mpclangd', 'compile_commands.json'), 'utf8'),
+      readFileSync(join(workspaceDir(), '.mp-clangd', 'compile_commands.json'), 'utf8'),
     ) as Array<{ file: string; arguments: string[] }>;
     const headerEntry = cdb.find((entry) => entry.file === header);
     expect(headerEntry?.arguments).toContain('-DTWO=1');

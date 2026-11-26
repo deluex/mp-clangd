@@ -4,7 +4,7 @@ import { ManifestError, parseManifest, parseProfileSet } from '@mp-clangd/core';
 import type { CompileEntry, ProfileSet } from '@mp-clangd/core';
 import { parseCdbFile } from './parse-cdb.js';
 
-export const MANIFEST_FILE = 'mp_clangd.manifest.json';
+export const MANIFEST_FILE = 'mp-clangd.manifest.json';
 
 export function manifestFilePath(workspaceDir: string): string {
   return resolve(workspaceDir, MANIFEST_FILE);

@@ -4,11 +4,8 @@ import * as vscode from 'vscode';
 import {
   StateStore,
   atomicWriteJson,
-  loadConfig,
   materialize,
   parseProfileSet,
-  registerProvider,
-  runProviders,
   writeCompileCommands,
 } from '@mp-clangd/core';
 import type {
@@ -17,12 +14,11 @@ import type {
   ProfileSet,
 } from '@mp-clangd/core';
 import {
-  createCdbProvider,
   loadManifestProfileSet,
   manifestFilePath,
 } from '@mp-clangd/provider-cdb';
 
-export const MPCLANGD_DIRECTORY = '.mpclangd';
+export const MPCLANGD_DIRECTORY = '.mp-clangd';
 export const PROFILES_FILE = 'profiles.json';
 
 export interface RefreshResult {
@@ -35,16 +31,12 @@ export function getWorkspaceDir(): string | undefined {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 }
 
-export function registerBuiltin(): void {
-  registerProvider('builtin:cdb', createCdbProvider());
-}
-
 export function loadProfileSet(workspaceDir: string): Promise<ProfileSet> {
   const manifest = manifestFilePath(workspaceDir);
-  if (existsSync(manifest)) {
-    return Promise.resolve(loadManifestProfileSet(manifest));
+  if (!existsSync(manifest)) {
+    return Promise.reject(new Error('mp-clangd.manifest.json not found'));
   }
-  return runProviders(workspaceDir, loadConfig(workspaceDir));
+  return Promise.resolve(loadManifestProfileSet(manifest));
 }
 
 export interface ManifestStatus {
@@ -65,34 +57,8 @@ export function manifestStatus(workspaceDir: string): ManifestStatus | undefined
   }
 }
 
-export interface ProviderStatus {
-  use: string;
-  ok: boolean;
-  error?: string;
-}
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-export async function providerStatuses(workspaceDir: string): Promise<ProviderStatus[]> {
-  let config: ReturnType<typeof loadConfig>;
-  try {
-    config = loadConfig(workspaceDir);
-  } catch (error) {
-    return [{ use: 'configuration', ok: false, error: errorMessage(error) }];
-  }
-
-  const statuses: ProviderStatus[] = [];
-  for (const provider of config.providers) {
-    try {
-      await runProviders(workspaceDir, { providers: [provider] });
-      statuses.push({ use: provider.use, ok: true });
-    } catch (error) {
-      statuses.push({ use: provider.use, ok: false, error: errorMessage(error) });
-    }
-  }
-  return statuses;
 }
 
 export function profilesFilePath(workspaceDir: string): string {
