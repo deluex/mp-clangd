@@ -83,7 +83,7 @@ npm run typecheck
 - 扩展 bundle：`packages/vscode-extension/dist/extension.js`。
 - Ascend 示例 producer：`examples/ascend-provider/dist/main.js`。
 - VSIX：在 `packages/vscode-extension` 下执行 `npx @vscode/vsce package --no-dependencies --out mp-clangd.vsix`。
-- GitHub Actions 会在 push 到 `main`、PR 或 tag 时运行测试/构建并上传 `mp-clangd-vsix` artifact；tag 构建会附加到 release。
+- GitHub Actions 只在推送 `v*` tag 或手动 `workflow_dispatch` 时运行测试/构建并上传 `mp-clangd-vsix` artifact；tag 构建会附加到 release。
 
 ## VSCode 扩展
 
