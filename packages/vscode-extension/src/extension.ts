@@ -22,6 +22,7 @@ import {
   PROFILES_FILE,
   getWorkspaceDir,
   loadProfileSet,
+  manifestStatus,
   materializeProfile,
   profilesFilePath,
   providerStatuses,
@@ -233,11 +234,19 @@ async function doctor(): Promise<void> {
   outputChannel.appendLine(
     `${checkLabel(hasClangdArgument(workspaceDir))} clangd.arguments contains ${CLANGD_ARGUMENT}`,
   );
-  for (const status of await providerStatuses(workspaceDir)) {
-    const detail = status.ok
+  const manifest = manifestStatus(workspaceDir);
+  if (manifest !== undefined) {
+    const detail = manifest.ok
       ? 'ok'
-      : `failed - ${(status.error ?? 'unknown error').replace(/\s+/g, ' ').trim()}`;
-    outputChannel.appendLine(`provider ${status.use}: ${detail}`);
+      : `failed - ${(manifest.error ?? 'unknown error').replace(/\s+/g, ' ').trim()}`;
+    outputChannel.appendLine(`input manifest: ${detail}`);
+  } else {
+    for (const status of await providerStatuses(workspaceDir)) {
+      const detail = status.ok
+        ? 'ok'
+        : `failed - ${(status.error ?? 'unknown error').replace(/\s+/g, ' ').trim()}`;
+      outputChannel.appendLine(`provider ${status.use}: ${detail}`);
+    }
   }
   outputChannel.show(true);
 }

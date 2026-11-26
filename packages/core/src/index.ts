@@ -1,5 +1,6 @@
 export * from './types.js';
 export * from './profile-set.js';
+export * from './manifest.js';
 export * from './config.js';
 export * from './providers.js';
 export * from './entries.js';

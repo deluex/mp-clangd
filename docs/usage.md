@@ -1,6 +1,6 @@
 # mp_clangd 使用说明
 
-本文说明 `mp_clangd.yaml` 的 schema、ProfileSet 契约、手工生成 ProfileSet 的方法，以及 Ascend preset 与示例 provider 的用法。零配置快速开始与 CLI 命令概览见 [README](../README.md)。
+本文说明 `mp_clangd.manifest.json` 输入、`mp_clangd.yaml` 的 schema、ProfileSet 契约、手工生成 ProfileSet 的方法，以及 Ascend preset 与示例 provider 的用法。零配置快速开始与 CLI 命令概览见 [README](../README.md)。
 
 ## 1. 快速参考
 
@@ -21,6 +21,38 @@ node "$MP_CLANGD" doctor
 - `mp-clangd` 的所有命令都以当前工作目录作为 workspace。
 - `.mpclangd/profiles.json`、`.mpclangd/compile_commands.json`、`.mpclangd/state.json` 都写入 workspace。
 - CLI 的 `profile` 切换后立即重新物化 `.mpclangd/compile_commands.json`；CLI 的 `unit` 只保存选择，需再执行 `refresh` 后生效。VSCode 扩展的 profile/unit 切换会立即重新物化并重启 clangd。
+
+## 1.1 manifest 输入（扩展优先）
+
+VSCode 扩展优先读取 workspace 根目录的 `mp_clangd.manifest.json`。外部任何工具（CMake 脚本、Ascend adapter、Bazel 导出器）把聚合结果写进这个文件，扩展不需要运行 provider。
+
+```json
+{
+  "profiles": [
+    {
+      "id": "ascend910b-debug/AIC",
+      "compile_commands": ["build/ascend910b/debug/aic/compile_commands.json"]
+    },
+    {
+      "id": "ascend910b-debug/AIV",
+      "compile_commands": ["build/ascend910b/debug/aiv/compile_commands.json"],
+      "entries": [
+        {
+          "directory": ".",
+          "file": "src/kernel.cpp",
+          "arguments": ["bisheng", "-x", "c++", "-c", "src/kernel.cpp"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `compile_commands`：标准 CDB 路径，字符串或数组；相对路径按 manifest 所在目录解析。
+- `entries`：内联 entry，形状同 ProfileSet；相对 `directory` 按 manifest 目录解析，`file` 按 `directory` 解析。
+- 两种形式可以同时使用；同一 profile 内同一文件的多条 entry 自动成为 unit。
+- 扩展把解析结果缓存到 `.mpclangd/profiles.json`；manifest 本身不被改写。
+- manifest 不存在时，扩展回退到下一节的 `mp_clangd.yaml` provider 配置（开发/兼容路径）。CLI 与 Ascend 示例 provider 仍可用于生成或调试 manifest。
 
 ## 2. `mp_clangd.yaml` schema
 

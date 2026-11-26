@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
@@ -16,7 +16,11 @@ import type {
   Profile,
   ProfileSet,
 } from '@mp-clangd/core';
-import { createCdbProvider } from '@mp-clangd/provider-cdb';
+import {
+  createCdbProvider,
+  loadManifestProfileSet,
+  manifestFilePath,
+} from '@mp-clangd/provider-cdb';
 
 export const MPCLANGD_DIRECTORY = '.mpclangd';
 export const PROFILES_FILE = 'profiles.json';
@@ -36,7 +40,29 @@ export function registerBuiltin(): void {
 }
 
 export function loadProfileSet(workspaceDir: string): Promise<ProfileSet> {
+  const manifest = manifestFilePath(workspaceDir);
+  if (existsSync(manifest)) {
+    return Promise.resolve(loadManifestProfileSet(manifest));
+  }
   return runProviders(workspaceDir, loadConfig(workspaceDir));
+}
+
+export interface ManifestStatus {
+  ok: boolean;
+  error?: string;
+}
+
+export function manifestStatus(workspaceDir: string): ManifestStatus | undefined {
+  const manifest = manifestFilePath(workspaceDir);
+  if (!existsSync(manifest)) {
+    return undefined;
+  }
+  try {
+    loadManifestProfileSet(manifest);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
 }
 
 export interface ProviderStatus {

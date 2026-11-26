@@ -2,7 +2,43 @@
 
 mp_clangd 在 clangd 之上提供 **profile（构建语境）** 和 **编译单元（unit）** 级的选择能力。它把同一份源码在不同 target、不同宏或不同编译器 pass 下的多份编译命令拆成可切换的 profile，并物化一份只包含当前选择项的 `compile_commands.json`，让官方 clangd 扩展直接使用。
 
-mp_clangd 不 fork clangd，也不要求用户手写配置：默认情况下它会发现 workspace 内的 `compile_commands.json`，按目录生成 profile，并把同一文件的多条编译命令识别为 unit。Ascend C 的多 pass 编译以示例 provider 的形式提供，核心不包含任何 Ascend 分支。
+mp_clangd 不 fork clangd。产品是 VSCode 扩展：外部工具可以用 `mp_clangd.manifest.json` 提供聚合后的编译信息；没有 manifest 时，扩展也会发现 workspace 内的 `compile_commands.json`，按目录生成 profile，并把同一文件的多条编译命令识别为 unit。Ascend C 的多 pass 编译由外部 producer 或示例 provider 生成，核心不包含任何 Ascend 分支。
+
+## 产品边界（扩展优先）
+
+产品是 `packages/vscode-extension`。外部任何工具负责把多份编译信息聚合成 `mp_clangd.manifest.json`；扩展读取 manifest、做 profile/unit 选择、物化 `.mpclangd/compile_commands.json`，再由官方 clangd 扩展显示。CLI 与 provider 运行器保留为开发/CI 工具，不是扩展的运行时依赖。
+
+### manifest 契约
+
+workspace 根目录的 `mp_clangd.manifest.json`：
+
+```json
+{
+  "profiles": [
+    {
+      "id": "ascend910b-debug/AIC",
+      "compile_commands": ["build/ascend910b/debug/aic/compile_commands.json"]
+    },
+    {
+      "id": "ascend910b-debug/AIV",
+      "compile_commands": ["build/ascend910b/debug/aiv/compile_commands.json"],
+      "entries": [
+        {
+          "directory": ".",
+          "file": "src/kernel.cpp",
+          "arguments": ["bisheng", "-x", "c++", "-c", "src/kernel.cpp"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `compile_commands`：标准 CDB 路径，字符串或数组；相对路径按 manifest 所在目录解析。
+- `entries`：内联 entry，形状同 ProfileSet；相对 `directory` 按 manifest 目录解析，`file` 按 `directory` 解析。
+- 两种形式可以同时使用；扩展合并后按同文件多条 entry 识别 unit。
+- 扩展把解析结果缓存到 `.mpclangd/profiles.json`；manifest 本身不被改写。
+- 没有 manifest 时，扩展回退到 `mp_clangd.yaml` 的 provider 配置（开发/兼容路径）。
 
 ## 项目定位
 
@@ -186,7 +222,7 @@ unit 的 label 规则：
   2. 该头文件的历史选择；
   3. 按路径字母序第一条。
 - 切换 profile/unit/头文件根后重新物化 CDB，并调用 `clangd.restart` 重新加载。
-- 扩展优先读取 `.mpclangd/profiles.json`；文件存在且合法时直接使用，激活阶段不运行 provider，文件不存在时激活阶段也不运行 provider。`Select Compile Unit` 在内存缓存或合法的 `profiles.json` 可用时不会运行 provider，只有两者都不可用时才回退到运行 provider；`Refresh` 与 `Select Profile` 始终运行 provider，并重新生成 `.mpclangd/profiles.json`。
+- 扩展优先读取 `mp_clangd.manifest.json`，解析后缓存到 `.mpclangd/profiles.json`；`Refresh` 与 `Select Profile` 在 manifest 存在时读取 manifest，否则运行 provider。`Select Compile Unit` 在内存缓存或合法的 `profiles.json` 可用时不会重新解析，只有两者都不可用时才回退到 `loadProfileSet`（manifest 或 provider）。
 
 ## ProfileSet 与 provider 契约
 

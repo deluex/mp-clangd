@@ -49,6 +49,10 @@ function makeCdbWorkspace(): void {
   );
 }
 
+function writeManifest(value: unknown): void {
+  writeFileSync(join(workspaceDir(), 'mp_clangd.manifest.json'), JSON.stringify(value));
+}
+
 function activateExtension(): void {
   context = { subscriptions: [] };
   activate(context as unknown as vscode.ExtensionContext);
@@ -210,6 +214,61 @@ describe('doctor', () => {
     expect(text).toContain('provider command: failed');
     expect(text).toContain('boom');
     expect(stub.outputChannels[0].visible).toBe(true);
+  });
+});
+
+describe('manifest input', () => {
+  it('prefers the manifest and combines CDB paths with inline entries', async () => {
+    writeClangdSettings();
+    makeCdbWorkspace();
+    writeManifest({
+      profiles: [{
+        id: 'ascend/AIC',
+        compile_commands: 'build/compile_commands.json',
+        entries: [{
+          directory: '.',
+          file: 'src/k.cpp',
+          arguments: ['bisheng', '-x', 'c++', '-c', 'src/k.cpp'],
+        }],
+      }],
+    });
+    stub.quickPick = (items) => items[0];
+    activateExtension();
+
+    await commands.executeCommand('mpClangd.selectProfile');
+
+    const profiles = JSON.parse(
+      readFileSync(join(workspaceDir(), '.mpclangd', 'profiles.json'), 'utf8'),
+    ) as { profiles: Array<{ id: string; entries: Array<{ file: string }> }> };
+    expect(profiles.profiles[0].id).toBe('ascend/AIC');
+    expect(profiles.profiles[0].entries.map((entry) => entry.file)).toEqual([
+      join(workspaceDir(), 'a.cpp'),
+      join(workspaceDir(), 'src', 'k.cpp'),
+    ]);
+
+    const cdb = JSON.parse(
+      readFileSync(join(workspaceDir(), '.mpclangd', 'compile_commands.json'), 'utf8'),
+    ) as Array<{ file: string }>;
+    expect(cdb.map((entry) => entry.file)).toEqual([
+      join(workspaceDir(), 'a.cpp'),
+      join(workspaceDir(), 'src', 'k.cpp'),
+    ]);
+  });
+
+  it('doctor reports the manifest input', async () => {
+    writeClangdSettings();
+    writeManifest({
+      profiles: [{
+        id: 'p',
+        entries: [{ directory: '.', file: 'a.cpp', arguments: ['clang++', '-c', 'a.cpp'] }],
+      }],
+    });
+    activateExtension();
+
+    await commands.executeCommand('mpClangd.doctor');
+
+    const text = stub.outputChannels[0].lines.join('\n');
+    expect(text).toContain('input manifest: ok');
   });
 });
 

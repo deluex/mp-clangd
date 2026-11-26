@@ -163,6 +163,35 @@ provider 输出统一的 JSON（默认 `.mpclangd/profiles.json`；启用多个 
 - `unverified`（可选，布尔）是诊断标记：provider 无法完成精确 probe 或宏校验、只能回退到启发式参数时置为 `true`。核心在校验、合并与物化（含头文件 entry）时原样保留该字段，供 UI 与用户判断配置是否可信。
 - 核心校验路径与 profile id；不合法时进入只读错误状态并提示。
 - 多个 provider 的输出由核心合并；profile id 冲突时报错。
+
+### 6.2.1 Manifest 输入（2026-11-26 边界修订）
+
+产品收敛为 VSCode 扩展。扩展优先读取 workspace 根目录的 `mp_clangd.manifest.json`；外部 producer 直接写这个文件，扩展不运行 provider。
+
+```json
+{
+  "profiles": [
+    {
+      "id": "ascend910b-debug/AIC",
+      "compile_commands": ["build/ascend910b/debug/aic/compile_commands.json"],
+      "entries": [
+        {
+          "directory": ".",
+          "file": "src/kernel.cpp",
+          "arguments": ["bisheng", "-x", "c++", "-c", "src/kernel.cpp"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `compile_commands`：标准 CDB 路径，字符串或数组；相对路径按 manifest 所在目录解析。
+- `entries`：内联 entry，形状同 ProfileSet；相对 `directory` 按 manifest 目录解析，`file` 按 `directory` 解析。
+- 两者可以同时使用；扩展合并后按同文件多条 entry 识别 unit。
+- 扩展把解析结果缓存到 `.mpclangd/profiles.json`；manifest 本身不被改写。
+- manifest 不存在时，扩展回退到 `mp_clangd.yaml` 的 provider 配置；CLI 与 provider 运行器降级为开发/CI 工具，不是扩展的运行时依赖。
+- 官方 clangd 扩展继续负责 LSP；本扩展只写 CDB、设置 `clangd.arguments`、触发重载。
 - 初始 profile：优先使用上次选择（state），否则列表第一个。
 
 ### 6.3 零配置行为（内置 cdb-provider）

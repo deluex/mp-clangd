@@ -5,6 +5,7 @@ import { discoverCompileCommands } from './discover.js';
 export * from './discover.js';
 export * from './parse-cdb.js';
 export * from './build.js';
+export * from './manifest.js';
 
 export function createCdbProvider(): ProviderFactory {
   return async ({ workspaceDir, config }) => {
