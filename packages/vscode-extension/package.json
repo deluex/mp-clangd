@@ -1,0 +1,67 @@
+{
+  "name": "mp-clangd-vscode",
+  "displayName": "mp-clangd",
+  "description": "Profile and compile unit selection for clangd.",
+  "version": "0.0.0",
+  "publisher": "mp-clangd",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/deluex/mp-clangd.git"
+  },
+  "private": true,
+  "type": "commonjs",
+  "main": "./dist/extension.js",
+  "engines": {
+    "node": ">=20.0.0",
+    "vscode": "^1.90.0"
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "mp-clangd.selectProfile",
+        "title": "mp-clangd: Select Profile"
+      },
+      {
+        "command": "mp-clangd.selectUnit",
+        "title": "mp-clangd: Select Compile Unit"
+      },
+      {
+        "command": "mp-clangd.refresh",
+        "title": "mp-clangd: Refresh"
+      },
+      {
+        "command": "mp-clangd.doctor",
+        "title": "mp-clangd: Doctor"
+      },
+      {
+        "command": "mp-clangd.showHeaderPaths",
+        "title": "mp-clangd: Show Header Paths"
+      },
+      {
+        "command": "mp-clangd.selectHeaderRoot",
+        "title": "mp-clangd: Select Header Root"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "mp-clangd.headerPaths",
+          "name": "mp-clangd Include Paths"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs"
+  },
+  "dependencies": {
+    "@mp-clangd/core": "0.0.0",
+    "@mp-clangd/provider-cdb": "0.0.0"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0"
+  }
+}
